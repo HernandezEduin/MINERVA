@@ -1410,6 +1410,8 @@ class EnvNLQ(object):
         use_directed_graph: bool = True,
         use_stop_signal: bool = False,
         use_restart_signal: bool = False,
+        action_order: str = 'file',
+        deduplicate_actions: bool = False,
         seed: Optional[int] = None,
         embedding_server: Optional[EmbeddingServer] = None
     ) -> None:
@@ -1446,6 +1448,8 @@ class EnvNLQ(object):
             use_stop_signal: Whether to include a STOP action in the action space
             use_restart_signal: Whether to include a RESTART action in the action space
             seed: Optional seed for random number generation
+            action_order: Order in which to process actions ('file', 'lex', 'random')
+            deduplicate_actions: Whether to remove duplicate actions
             embedding_server: Optional service for generating question embeddings
                              from natural language text
                              
@@ -1502,6 +1506,8 @@ class EnvNLQ(object):
             use_stop_signal=use_stop_signal,
             use_restart_signal=use_restart_signal,
             use_directed_graph=use_directed_graph,
+            action_order=action_order,
+            deduplicate_actions=deduplicate_actions
         )
 
     def get_episodes(self) -> Generator[EpisodeNLQ, None, None]:

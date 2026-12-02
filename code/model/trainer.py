@@ -158,6 +158,8 @@ class TrainerNLQ(object):
         use_stop_signal: bool = False,
         use_restart_signal: bool = False,
         use_beam: Optional[bool] = False,
+        action_order: str = "file",
+        deduplicate_actions: bool = False,
         embedding_server: Optional[EmbeddingServer] = None,
         stop_signal_reward: float = 0.5,
         stop_signal_penalty: float = -0.5,
@@ -218,6 +220,8 @@ class TrainerNLQ(object):
             use_stop_signal: Whether to include a STOP action in the action space
             use_restart_signal: Whether to include a RESTART action in the action space
             use_beam: Whether to use beam search during decoding
+            action_order: Ordering of outgoing KG actions before truncation ('file', 'lex', 'random')
+            deduplicate_actions: Whether to remove duplicate actions from the action space
             embedding_server: Optional service for generating question embeddings
                              from natural language text using pre-trained models
                              
@@ -310,6 +314,8 @@ class TrainerNLQ(object):
             use_directed_graph=use_directed_graph,
             use_stop_signal=use_stop_signal,
             use_restart_signal=use_restart_signal,
+            action_order=action_order,
+            deduplicate_actions=deduplicate_actions,
             seed=seed,
             embedding_server=embedding_server
         )
@@ -2429,6 +2435,8 @@ if __name__ == '__main__':
             use_weighted_hop_sampling=options['use_weighted_hop_sampling'],
             use_full_graph=options['use_full_graph'],
             use_directed_graph=options['use_directed_graph'],
+            action_order=options['action_order'],
+            deduplicate_actions=options['deduplicate_actions'],
             use_stop_signal=options['use_stop_signal'],
             stop_signal_reward=options['stop_signal_reward'],
             stop_signal_penalty=options['stop_signal_penalty'],
@@ -2504,6 +2512,8 @@ if __name__ == '__main__':
         use_weighted_hop_sampling=options['use_weighted_hop_sampling'],
         use_full_graph=options['use_full_graph'], 
         use_directed_graph=options['use_directed_graph'], 
+        action_order=options['action_order'],
+        deduplicate_actions=options['deduplicate_actions'],
         use_stop_signal=options['use_stop_signal'],
         use_restart_signal=options['use_restart_signal'],
         stop_signal_reward=options['stop_signal_reward'],

@@ -1,6 +1,7 @@
 from __future__ import absolute_import
 from __future__ import division
 
+from email import parser
 import os
 import argparse
 import time
@@ -51,6 +52,10 @@ def read_options() -> Dict[str, Any]:
                         help="Whether to navigate using full_graph.txt instead of graph.txt. For datasets with source/filtered graph variants, True selects the source graph and False selects the filtered graph.")
     parser.add_argument("--use_directed_graph", default='False', type=str2bool,
                         help="Whether to treat the graph as directed (no inverse relations) or undirected (include inverse relations). Accepts: yes/true/t/y/1 (True) or no/false/f/n/0 (False)")
+    parser.add_argument("--action_order", default="file", type=str, choices=["file", "lex", "random"],
+                        help="Ordering of outgoing KG actions before truncation. 'file' preserves the input triple-file order, 'lex' (lexicographic) sorts by original relation and destination entity identifiers, and 'random' applies a seeded random permutation.")
+    parser.add_argument("--deduplicate_actions", default='False', type=str2bool,
+                        help="Whether to remove duplicate actions from the action space. Accepts: yes/true/t/y/1 (True) or no/false/f/n/0 (False)")
 
     # QA Dataset
     parser.add_argument("--question_format", default="full_text", type=str, choices=["full_text", "paraphrased", "relation_only", "graph_only"],

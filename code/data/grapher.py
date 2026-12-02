@@ -26,6 +26,7 @@ import csv
 import logging
 from collections import defaultdict
 
+import random
 import numpy as np
 
 from typing import Dict, List, Optional, Tuple, Union, Set, Sequence
@@ -79,7 +80,9 @@ class RelationEntityGrapher:
         max_num_actions: int,
         use_stop_signal: bool = False,
         use_restart_signal: bool = False,
-        use_directed_graph: bool = False
+        use_directed_graph: bool = False,
+        deduplicate_actions: bool = False,
+        action_order: str = "file",
     ) -> None:
         """
         Initialize the knowledge graph from a triple file.
@@ -101,6 +104,11 @@ class RelationEntityGrapher:
             use_stop_signal: Whether to include a STOP action in the action space
             use_restart_signal: Whether to include a RESTART action in the action space
             use_directed_graph: Whether to treat the graph as directed (no inverse relations) or undirected (include inverse relations).
+            deduplicate_actions: Whether to remove duplicate actions from the action space. If True, only unique (relation, target) pairs are kept.
+            action_order: Ordering of outgoing KG actions before truncation. Options:
+                - 'file': Preserve the input triple-file order
+                - 'lex': (lexicographic) Sort by original relation and destination entity identifiers
+                - 'random': Apply a seeded random permutation
         Raises:
             KeyError: If required special tokens ('PAD', 'NO_OP') are missing
             FileNotFoundError: If triple_store file doesn't exist
@@ -128,6 +136,8 @@ class RelationEntityGrapher:
         self.use_stop_signal: bool = use_stop_signal
         self.use_restart_signal: bool = use_restart_signal
         self.use_directed_graph: bool = use_directed_graph
+        self.action_order: str = action_order
+        self.deduplicate_actions: bool = deduplicate_actions
         # Temporary storage used only while constructing a graph representation.
         # It is released after construction and recreated lazily only when needed.
         self.store: Optional[defaultdict] = None
@@ -184,6 +194,35 @@ class RelationEntityGrapher:
                 tail_entity = self.entity_vocab[line[2]]
                 # Add to adjacency list: head -> [(relation, tail), ...]
                 store[head_entity].append((relation, tail_entity))
+
+        # Validate the action ordering policy.
+        if self.action_order not in ('file', 'lex', 'random'):
+            raise ValueError(f"Unsupported action order: {self.action_order}")
+
+        # Fast path: preserve the original triple-file order without deduplication.
+        if self.action_order == 'file' and not self.deduplicate_actions:
+            self.store = store
+            return
+
+        # Apply optional deduplication and ordering before truncation.
+        for head_entity, actions in store.items():
+
+            # Remove duplicates while preserving the first occurrence.
+            if self.deduplicate_actions:
+                actions = list(dict.fromkeys(actions))
+
+            # Sort by the original KG identifiers rather than vocabulary IDs.
+            if self.action_order == 'lex':
+                actions.sort(key=lambda x: (
+                    self.rev_relation_vocab[x[0]],
+                    self.rev_entity_vocab[x[1]]
+                ))
+            elif self.action_order == 'random':
+                # Sort internal IDs to establish a deterministic starting order.
+                actions.sort()
+                random.shuffle(actions)
+
+            store[head_entity] = actions
 
         self.store = store
 
