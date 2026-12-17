@@ -854,17 +854,6 @@ def load_qa_data(
     """
 
     if os.path.exists(cached_metadata_path) and not force_recompute:
-        with open(cached_metadata_path, 'r') as f:
-            cached_metadata = json.load(f)
-        if (
-            cached_metadata.get("cache_schema_version", 0) < QA_CACHE_SCHEMA_VERSION
-            and os.path.exists(raw_QAData_path)
-            and {"Direction", "Rel-Key"}.intersection(pd.read_csv(raw_QAData_path, nrows=0).columns)
-        ):
-            print("Cached QA data predates Direction/Rel-Key support; rebuilding.")
-            force_recompute = True
-
-    if os.path.exists(cached_metadata_path) and not force_recompute:
         # Load from cache
         print(f"\033[93mFound cached QA data at {cached_metadata_path}, loading instead of "
               f"processing {raw_QAData_path}\033[0m")
