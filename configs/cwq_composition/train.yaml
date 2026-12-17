@@ -1,0 +1,45 @@
+# Training configuration for MQuAKE-ST Multi-Answer dataset (n-hop QA)
+
+base_output_dir: "output/cwq_composition/"
+batch_size: 32
+test_batch_size: 128
+beta: 0.05
+data_input_dir: "datasets/nlq/cwq_composition/"
+embedding_size: 50
+eval_every: 100
+gamma: 1.00
+hidden_size: 50
+Lambda: 0.05
+learning_rate: 0.001
+max_num_actions: 200
+num_rollouts: 20
+test_rollouts: 100
+total_iterations: 15000
+train_entity_embeddings: True
+train_relation_embeddings: True
+print_predictions: False
+question_tokenizer_name: "bert-base-uncased"
+use_beam: True
+use_entity_embeddings: True
+vocab_dir: "${data_input_dir}vocab"
+
+# Recommended variables to tune
+seed: 0
+use_full_graph: True
+use_directed_graph: False
+action_order: "lex"
+deduplicate_actions: True
+path_length: 5
+question_format: "full_text"
+evaluate_paraphrases: False
+raw_QAData_path: "${data_input_dir}/cwq_qa_nhop.csv"
+cached_QAMetaData_path: "./.cache/itl/cwq_qa_nhop.json"
+print_paths: True
+load_model: False
+timestamp: "qa_nhop_reason_${path_length}hop_seed${seed}"
+
+# WANDB settings (OPTIONAL, use only during training)
+wandb_project: "cwq-minerva"
+wandb_name: "qa_nhop_reason_${path_length}hop_seed${seed}"
+wandb_tags: ["CWQ-Composition", "${path_length}-hop", "Undirected Graph", "Mix-hop", "Multi Answer"]
+track: True
