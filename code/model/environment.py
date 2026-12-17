@@ -745,7 +745,7 @@ class EpisodeNLQ(object):
     def project_edge(
         self,
         edge: Tuple[int, int, int],
-        include_head: bool = True,
+        full_edge: bool = True,
         direction: Optional[str] = None,
     ) -> Tuple[int, ...]:
         """Canonicalize an edge and return a triple or relation-destination pair.
@@ -754,10 +754,13 @@ class EpisodeNLQ(object):
         infer direction from the predicted or reconstructed inverse-relation token.
         """
         h, r, t = self.canon_edge(*edge)
-        if include_head:
-            return h, r, t
+        if full_edge:
+            return (h, r, t)
+
+        # infer the direction if inverse is provided
         if direction is None:
             direction = "<-" if edge[1] in self.grapher.inverse_tokens else "->"
+        
         # RTED uses the entity reached by each traversal, not the canonical KG tail.
         return (r, h if direction == "<-" else t)
     
@@ -929,7 +932,7 @@ class EpisodeNLQ(object):
 
         return best if best is not None else (0.0, 0.0, 0.0)
 
-    def get_path_edit_distance(self, pred_path: List[List[int]], idx: int, include_head: bool = True) -> float:
+    def get_path_edit_distance(self, pred_path: List[List[int]], idx: int, full_edge: bool = True) -> float:
         """
         PED: Best-reference Path Edit Distance against released reference paths.
 
@@ -951,8 +954,8 @@ class EpisodeNLQ(object):
                 IDs. The path may contain special actions.
             idx:
                 Question index used to retrieve the released reference paths.
-            include_head:
-                Whether to include the head entity in the projected edge representation
+            full_edge:
+                Whether to include the source entity in the projected edge representation
                 for edit distance computation. If False, RTED uses (canonical relation,
                 actual traversal destination) pairs, including for backwards traversals.
 
@@ -971,21 +974,21 @@ class EpisodeNLQ(object):
 
         # Filter out no-op, restart, and stop signals from both paths
         pred_clean = [
-            self.project_edge((h, r, t), include_head=include_head)
+            self.project_edge((h, r, t), full_edge=full_edge)
             for h, r, t in pred_path
             if r not in self.special_tokens
         ]
 
         return float(min(
             edit_distance(pred_clean, [
-                self.project_edge(edge, include_head=include_head, direction=d)
-                for edge, d in zip(gt_path, [None] * len(gt_path) if include_head
+                self.project_edge(edge, full_edge=full_edge, direction=d)
+                for edge, d in zip(gt_path, [None] * len(gt_path) if full_edge
                                    else self.get_path_directions(idx, len(gt_path)))
             ])[0]
             for gt_path in gt_paths
         ))
 
-    def get_reconstructed_path_edit_distance(self, pred_path: List[List[int]], idx: int, include_head: bool = True) -> Optional[float]:
+    def get_reconstructed_path_edit_distance(self, pred_path: List[List[int]], idx: int, full_edge: bool = True) -> Optional[float]:
         """
         PED against graph-reconstructed reference paths.
 
@@ -1013,8 +1016,8 @@ class EpisodeNLQ(object):
             idx:
                 Question index used to retrieve the source entity, answer set, and
                 annotated relation chain(s).
-            include_head:
-                Whether to include the head entity in the projected edge representation
+            full_edge:
+                Whether to include the source entity in the projected edge representation
                 for edit distance computation. If False, RTED uses (canonical relation,
                 actual traversal destination) pairs, including for backwards traversals.
 
@@ -1028,14 +1031,14 @@ class EpisodeNLQ(object):
         if not valid_paths:
             return None
 
-        pred_path = [self.project_edge((h, r, t), include_head=include_head) for h, r, t in pred_path if r not in self.special_tokens]
+        pred_path = [self.project_edge((h, r, t), full_edge=full_edge) for h, r, t in pred_path if r not in self.special_tokens]
         distances = []
         for gt_path in valid_paths:
-            ed_dist, _, _ = edit_distance(pred_path, [self.project_edge(edge, include_head=include_head) for edge in gt_path])
+            ed_dist, _, _ = edit_distance(pred_path, [self.project_edge(edge, full_edge=full_edge) for edge in gt_path])
             distances.append(ed_dist)
         return float(min(distances))
 
-    def get_reconstructed_subgraph_overlap(self, pred_path: List[List[int]], idx: int, include_head: bool = True) -> Optional[Tuple[float, float, float]]:
+    def get_reconstructed_subgraph_overlap(self, pred_path: List[List[int]], idx: int, full_edge: bool = True) -> Optional[Tuple[float, float, float]]:
         """
         F1_SG against graph-reconstructed reference paths.
 
@@ -1066,8 +1069,8 @@ class EpisodeNLQ(object):
             idx:
                 Question index used to retrieve the source entity, answer set, and
                 annotated relation chain(s).
-            include_head:
-                Whether to include the head entity in the projected edge representation
+            full_edge:
+                Whether to include the source entity in the projected edge representation
                 for F1 computation. If False, (canonical relation, actual traversal
                 destination) pairs are used.
 
@@ -1082,14 +1085,14 @@ class EpisodeNLQ(object):
             return None
 
         pred_edges = set(
-            self.project_edge((h, r, t), include_head=include_head)
+            self.project_edge((h, r, t), full_edge=full_edge)
             for h, r, t in pred_path
             if r not in self.special_tokens
         )
 
         best: Optional[Tuple[float, float, float]] = None
         for gt_path in valid_paths:
-            gt_edges = set(self.project_edge(edge, include_head=include_head) for edge in gt_path)
+            gt_edges = set(self.project_edge(edge, full_edge=full_edge) for edge in gt_path)
             scores = compute_precision_recall_f1(pred_edges, gt_edges)
             if best is None or scores[2] > best[2]:
                 best = scores

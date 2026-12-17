@@ -88,21 +88,21 @@ class BidirectionalPathTests(unittest.TestCase):
         # The first canonical tail is still 'a'; the actual wrong destination is 'x'.
         self.assertEqual(metrics["RTED"], 1)
         self.assertEqual(metrics["RED"], 0)
-        self.assertEqual(episode.get_path_edit_distance([], 0, include_head=False), 2)
+        self.assertEqual(episode.get_path_edit_distance([], 0, full_edge=False), 2)
         self.assertEqual(episode.get_path_edit_distance(
-            self.correct + [(4, self.graph.rNO_OP, 4)], 0, include_head=False), 0)
+            self.correct + [(4, self.graph.rNO_OP, 4)], 0, full_edge=False), 0)
 
     def test_legacy_direction_and_malformed_direction(self):
         legacy = self.episode([[(3, 6, 2)]], start=3, answers=(2,))
         self.assertEqual(legacy.get_path_directions(0, 1), ["->"])
-        self.assertEqual(legacy.get_path_edit_distance([(3, 6, 2)], 0, include_head=False), 0)
+        self.assertEqual(legacy.get_path_edit_distance([(3, 6, 2)], 0, full_edge=False), 0)
         # Canonical PED sees the same edge in either direction. RTED distinguishes the destination.
         self.assertEqual(legacy.get_path_edit_distance([(2, 7, 3)], 0), 0)
-        self.assertEqual(legacy.get_path_edit_distance([(2, 7, 3)], 0, include_head=False), 1)
+        self.assertEqual(legacy.get_path_edit_distance([(2, 7, 3)], 0, full_edge=False), 1)
         invalid = self.episode([self.refs], [["<-"]])
         self.assertEqual(invalid.get_path_edit_distance(self.correct, 0), 0)
         with self.assertRaises(ValueError):
-            invalid.get_path_edit_distance(self.correct, 0, include_head=False)
+            invalid.get_path_edit_distance(self.correct, 0, full_edge=False)
 
     def test_reconstructed_bidirectional_references(self):
         episode = self.episode(None, [["<-", "->"]], [[6, 8]])
@@ -112,7 +112,7 @@ class BidirectionalPathTests(unittest.TestCase):
         self.assertEqual(metrics["RTED"], 0)
         self.assertAlmostEqual(metrics["F1_SG"], 1)
         self.assertEqual(metrics["RED"], 0)
-        self.assertAlmostEqual(episode.get_reconstructed_subgraph_overlap(self.correct, 0, include_head=False)[2], 1)
+        self.assertAlmostEqual(episode.get_reconstructed_subgraph_overlap(self.correct, 0, full_edge=False)[2], 1)
 
     def test_calibration_uses_directions_and_active_actions(self):
         df = pd.DataFrame({
@@ -188,7 +188,7 @@ class BidirectionalPathTests(unittest.TestCase):
         env.negative_reward = 0.0
         episode = next(env.get_episodes())
         self.assertEqual(episode.get_path_directions(0, 2), ["<-", "->"])
-        self.assertEqual(episode.get_path_edit_distance(self.correct, 0, include_head=False), 0)
+        self.assertEqual(episode.get_path_edit_distance(self.correct, 0, full_edge=False), 0)
 
 
 if __name__ == "__main__":

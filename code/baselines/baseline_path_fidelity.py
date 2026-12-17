@@ -408,13 +408,13 @@ def compute_path_fidelity(
 
     if episode.paths_exists:
         metrics["PED"] = float(episode.get_path_edit_distance(cleaned, idx))
-        metrics["RTED"] = float(episode.get_path_edit_distance(cleaned, idx, include_head=False))
+        metrics["RTED"] = float(episode.get_path_edit_distance(cleaned, idx, full_edge=False))
         metrics["F1_SG"] = float(episode.get_subgraph_overlap(cleaned, idx)[2])
     elif episode.multi_answers and episode.path_key_exists and episode.mode == "test":
         ped = episode.get_reconstructed_path_edit_distance(cleaned, idx)
         overlap = episode.get_reconstructed_subgraph_overlap(cleaned, idx)
         metrics["PED"] = float(ped) if ped is not None else None
-        rted = episode.get_reconstructed_path_edit_distance(cleaned, idx, include_head=False)
+        rted = episode.get_reconstructed_path_edit_distance(cleaned, idx, full_edge=False)
         metrics["RTED"] = float(rted) if rted is not None else None
         metrics["F1_SG"] = float(overlap[2]) if overlap is not None else None
 

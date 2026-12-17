@@ -1358,7 +1358,7 @@ class TrainerNLQ(object):
                     all_path_hop_count[gt_hop] += sample_weight
                     all_path_metric_examples += sample_weight
 
-                    ed_pair_dist = episode.get_path_edit_distance(merged_path, b, include_head=False)
+                    ed_pair_dist = episode.get_path_edit_distance(merged_path, b, full_edge=False)
                     all_pair_edit_distance[gt_hop] += sample_weight * ed_pair_dist
 
                     if answer_in_top_path:
@@ -1375,7 +1375,7 @@ class TrainerNLQ(object):
                     # entity-level paths generated from the Path-Key relation chain.
                     overlap_scores = episode.get_reconstructed_subgraph_overlap(merged_path, b)
                     ed_dist = episode.get_reconstructed_path_edit_distance(merged_path, b)
-                    ed_pair_dist = episode.get_reconstructed_path_edit_distance(merged_path, b, include_head=False)
+                    ed_pair_dist = episode.get_reconstructed_path_edit_distance(merged_path, b, full_edge=False)
                     if overlap_scores is not None and ed_dist is not None and ed_pair_dist is not None:
                         precision, recall, path_f1 = overlap_scores
                         all_final_path_precision += sample_weight * precision
