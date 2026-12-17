@@ -41,7 +41,7 @@ from code.data.setup import get_git_root
 
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-QA_CACHE_SCHEMA_VERSION = 2
+QA_CACHE_SCHEMA_VERSION = 3
 
 def load_json(file_path: str) -> Dict[str, Any]:
     """
@@ -536,14 +536,31 @@ def process_and_cache_triviaqa_data(
         if raw_paths_label_column is not None else None
     )
 
+    directions = (
+        csv_df["Direction"].map(
+            lambda value: ast.literal_eval(value) if pd.notna(value) else None
+        )
+        if "Direction" in csv_df.columns else None
+    )
+    if directions is not None:
+        for direction in directions:
+            if direction is not None and (
+                not isinstance(direction, (list, tuple))
+                or any(d not in ("->", "<-") for d in direction)
+            ):
+                raise ValueError(f"Invalid Direction annotation: {direction!r}")
+
     raw_path_keys_column = (
         "Multi-Paths-Key" if "Multi-Paths-Key" in csv_df.columns
+        else "Rel-Key" if "Rel-Key" in csv_df.columns
         else "Path-Key" if "Path-Key" in csv_df.columns
         else None
     )
     path_keys_are_multi_reference = raw_path_keys_column == "Multi-Paths-Key"
     if raw_path_keys_column == "Multi-Paths-Key":
         path_keys = extract_literals(csv_df[raw_path_keys_column]).map(_normalize_multi_path_keys)
+    elif raw_path_keys_column == "Rel-Key":
+        path_keys = extract_literals(csv_df[raw_path_keys_column])
     elif raw_path_keys_column == "Path-Key":
         path_keys = csv_df[raw_path_keys_column]
     else:
@@ -623,6 +640,10 @@ def process_and_cache_triviaqa_data(
                     for key in keys
                 ]
             )
+        elif raw_path_keys_column == "Rel-Key":
+            mapped_path_keys = path_keys.map(
+                lambda keys: [relation2id[rel] for rel in keys]
+            )
         else:
             mapped_path_keys = path_keys.map(
                 lambda keys: [relation2id[rel] for rel in keys.split("->")]
@@ -672,6 +693,8 @@ def process_and_cache_triviaqa_data(
         data_columns.append(paths_label)
     if path_keys is not None:
         data_columns.append(mapped_path_keys)
+    if directions is not None:
+        data_columns.append(directions)
     if path_count is not None:
         data_columns.append(path_count)
     if graph_path_count is not None:
@@ -754,6 +777,7 @@ def process_and_cache_triviaqa_data(
         "paths_are_multi_reference": paths_are_multi_reference,
         "paths_label_column": "Paths-Label" if paths_label is not None else None,
         "paths_label_source_column": raw_paths_label_column,
+        "direction_column": "Direction" if directions is not None else None,
         "path_keys_column": "Path-Key" if path_keys is not None else None,
         "path_keys_source_column": raw_path_keys_column,
         "path_keys_are_multi_reference": path_keys_are_multi_reference,
@@ -828,6 +852,17 @@ def load_qa_data(
         - Metadata tracks tokenizer, column mappings, and file locations
         - Automatic fallback to raw processing if cache is invalid
     """
+
+    if os.path.exists(cached_metadata_path) and not force_recompute:
+        with open(cached_metadata_path, 'r') as f:
+            cached_metadata = json.load(f)
+        if (
+            cached_metadata.get("cache_schema_version", 0) < QA_CACHE_SCHEMA_VERSION
+            and os.path.exists(raw_QAData_path)
+            and {"Direction", "Rel-Key"}.intersection(pd.read_csv(raw_QAData_path, nrows=0).columns)
+        ):
+            print("Cached QA data predates Direction/Rel-Key support; rebuilding.")
+            force_recompute = True
 
     if os.path.exists(cached_metadata_path) and not force_recompute:
         # Load from cache

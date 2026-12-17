@@ -120,6 +120,7 @@ class QuestionBatcher:
         self.source_entity_column = self.train_metadata.get("source_entities_column")
         self.hops_column = self.train_metadata.get("hops_column")
         self.path_keys_column = self.train_metadata.get("path_keys_column")
+        self.direction_column = self.train_metadata.get("direction_column")
 
         if question_format == 'paraphrased' and self.question_paraphrased_column is None:
             raise ValueError("Paraphrased questions are requested but not available in the dataset.")
@@ -482,6 +483,7 @@ class QuestionBatcher:
             path_keys: List[List[str]] = batch[self.path_keys_column].tolist() if self.path_key_exists else None
             hops: List[int] = batch[self.hops_column].tolist()
             ques_ids: List[int] = batch[self.question_number_column].tolist()
+            directions = batch[self.direction_column].tolist() if self.direction_column is not None else None
             family_ids = (
                 batch[self.question_family_id_column].tolist()
                 if self.question_family_id_column is not None else None
@@ -502,7 +504,7 @@ class QuestionBatcher:
                 questions: List[List[int]] = self.tokenize_questions([""] * len(batch)) 
                 question_embeddings = np.zeros((len(questions), self.get_embedding_dim()), dtype=np.float32)
 
-                yield questions, question_embeddings, source_ent, answers, paths, path_keys, hops, ques_ids, family_ids, family_sizes
+                yield questions, question_embeddings, source_ent, answers, paths, path_keys, hops, ques_ids, family_ids, family_sizes, directions
                 continue # skip embedding generation
 
             # Generate embeddings via the embedding server
@@ -514,7 +516,7 @@ class QuestionBatcher:
                 max_length=128,
             )
 
-            yield questions, question_embeddings, source_ent, answers, paths, path_keys, hops, ques_ids, family_ids, family_sizes
+            yield questions, question_embeddings, source_ent, answers, paths, path_keys, hops, ques_ids, family_ids, family_sizes, directions
 
     def translate_entities(self, entity_ids: np.ndarray, dynamic_list: bool = False) -> List[str]:
         """

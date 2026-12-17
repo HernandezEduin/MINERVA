@@ -103,7 +103,8 @@ class EpisodeNLQ(object):
         path_hops: Optional[List[int]] = None,
         question_family_ids: Optional[List[Any]] = None,
         question_family_sizes: Optional[List[int]] = None,
-        ques_ids: Optional[List[Any]] = None
+        ques_ids: Optional[List[Any]] = None,
+        path_directions: Optional[List[Optional[List[str]]]] = None
     ) -> None:
         """
         Initialize a reinforcement learning episode for knowledge graph reasoning.
@@ -132,6 +133,7 @@ class EpisodeNLQ(object):
             path_keys: Optional list of path keys (e.g., relation sequences) corresponding to paths,
                 for analysis/logging.
             path_hops: Optional list of hop counts for each question in the batch.
+            path_directions: Optional traversal directions per question, shared by its reference paths.
         Note:
             - Internally repeats start_entities/question_embeddings for multiple rollouts.
             - For multi_answers=True, end_entities are converted to sets for fast membership tests.
@@ -144,6 +146,7 @@ class EpisodeNLQ(object):
         self.multi_answers = multi_answers
         self.paths = paths
         self.path_keys = path_keys
+        self.path_directions = path_directions
         self.paths_exists = paths is not None
         self.path_key_exists = path_keys is not None
         self.path_hops = path_hops
@@ -550,6 +553,17 @@ class EpisodeNLQ(object):
         paths = self.get_paths(idx)
         return paths[0] if paths else None
 
+    def get_path_directions(self, idx: int, hops: int) -> List[str]:
+        """Return the gold traversal directions; legacy annotations are forward."""
+        raw = self.path_directions[idx] if self.path_directions is not None else None
+        if raw is None:
+            return ["->"] * hops
+        if isinstance(raw, np.ndarray):
+            raw = raw.tolist()
+        if not isinstance(raw, (list, tuple)) or len(raw) != hops or any(d not in ("->", "<-") for d in raw):
+            raise ValueError(f"Invalid Direction annotation for question {idx}: {raw!r} (expected {hops} hops)")
+        return list(raw)
+
     def get_path_keys(self, idx: int) -> List[List[int]]:
         """
         Get all released reference relation chains for one question.
@@ -672,6 +686,12 @@ class EpisodeNLQ(object):
         valid_paths: List[List[Tuple[int, int, int]]] = []
         seen = set()
         for relation_chain in relation_chains:
+            directions = self.get_path_directions(idx, len(relation_chain))
+            if "<-" in directions:
+                inverse_by_relation = {base: inv for inv, base in self.grapher.inverse_mapping.items()}
+                if any(d == "<-" and r not in inverse_by_relation for r, d in zip(relation_chain, directions)):
+                    continue
+                relation_chain = [inverse_by_relation[r] if d == "<-" else r for r, d in zip(relation_chain, directions)]
             # iterate over all relation chains and find all entity-level paths that follow the chain and end in a valid answer
             for path in self.grapher.find_paths_by_relation_chain(
                 start_entity=start_entity,
@@ -726,9 +746,20 @@ class EpisodeNLQ(object):
         self,
         edge: Tuple[int, int, int],
         include_head: bool = True,
+        direction: Optional[str] = None,
     ) -> Tuple[int, ...]:
-        """Return (h, r, t) if include_head, otherwise (r, t)."""
-        return edge if include_head else edge[1:]
+        """Canonicalize an edge and return a triple or relation-destination pair.
+
+        Explicit direction applies to canonical reference triples. If omitted,
+        infer direction from the predicted or reconstructed inverse-relation token.
+        """
+        h, r, t = self.canon_edge(*edge)
+        if include_head:
+            return h, r, t
+        if direction is None:
+            direction = "<-" if edge[1] in self.grapher.inverse_tokens else "->"
+        # RTED uses the entity reached by each traversal, not the canonical KG tail.
+        return (r, h if direction == "<-" else t)
     
     def is_inverse_rel(self, r_prev: int, r_cur: int) -> bool:
         """
@@ -922,9 +953,8 @@ class EpisodeNLQ(object):
                 Question index used to retrieve the released reference paths.
             include_head:
                 Whether to include the head entity in the projected edge representation
-                for edit distance computation. If False, only (relation, tail) pairs
-                are used, which is useful for evaluating relation chains without regard
-                to the specific starting entity.
+                for edit distance computation. If False, RTED uses (canonical relation,
+                actual traversal destination) pairs, including for backwards traversals.
 
         Returns:
             float:
@@ -941,13 +971,17 @@ class EpisodeNLQ(object):
 
         # Filter out no-op, restart, and stop signals from both paths
         pred_clean = [
-            self.project_edge(self.canon_edge(h, r, t), include_head=include_head)
+            self.project_edge((h, r, t), include_head=include_head)
             for h, r, t in pred_path
             if r not in self.special_tokens
         ]
 
         return float(min(
-            edit_distance(pred_clean, [self.project_edge(tuple(edge), include_head=include_head) for edge in gt_path])[0]
+            edit_distance(pred_clean, [
+                self.project_edge(edge, include_head=include_head, direction=d)
+                for edge, d in zip(gt_path, [None] * len(gt_path) if include_head
+                                   else self.get_path_directions(idx, len(gt_path)))
+            ])[0]
             for gt_path in gt_paths
         ))
 
@@ -981,9 +1015,8 @@ class EpisodeNLQ(object):
                 annotated relation chain(s).
             include_head:
                 Whether to include the head entity in the projected edge representation
-                for edit distance computation. If False, only (relation, tail) pairs
-                are used, which is useful for evaluating relation chains without regard
-                to the specific starting entity.
+                for edit distance computation. If False, RTED uses (canonical relation,
+                actual traversal destination) pairs, including for backwards traversals.
 
         Returns:
             Optional[float]:
@@ -995,10 +1028,10 @@ class EpisodeNLQ(object):
         if not valid_paths:
             return None
 
-        pred_path = [self.project_edge(self.canon_edge(h, r, t), include_head=include_head) for h, r, t in pred_path if r not in self.special_tokens]
+        pred_path = [self.project_edge((h, r, t), include_head=include_head) for h, r, t in pred_path if r not in self.special_tokens]
         distances = []
         for gt_path in valid_paths:
-            ed_dist, _, _ = edit_distance(pred_path, [self.project_edge(tuple(edge), include_head=include_head) for edge in gt_path])
+            ed_dist, _, _ = edit_distance(pred_path, [self.project_edge(edge, include_head=include_head) for edge in gt_path])
             distances.append(ed_dist)
         return float(min(distances))
 
@@ -1035,9 +1068,8 @@ class EpisodeNLQ(object):
                 annotated relation chain(s).
             include_head:
                 Whether to include the head entity in the projected edge representation
-                for F1 computation. If False, only (relation, tail) pairs are used,
-                which is useful for evaluating relation chains without regard to the
-                specific starting entity.
+                for F1 computation. If False, (canonical relation, actual traversal
+                destination) pairs are used.
 
         Returns:
             Optional[Tuple[float, float, float]]:
@@ -1050,14 +1082,14 @@ class EpisodeNLQ(object):
             return None
 
         pred_edges = set(
-            self.project_edge(self.canon_edge(h, r, t), include_head=include_head)
+            self.project_edge((h, r, t), include_head=include_head)
             for h, r, t in pred_path
             if r not in self.special_tokens
         )
 
         best: Optional[Tuple[float, float, float]] = None
         for gt_path in valid_paths:
-            gt_edges = set(self.project_edge((h, r, t), include_head=include_head) for h, r, t in gt_path)
+            gt_edges = set(self.project_edge(edge, include_head=include_head) for edge in gt_path)
             scores = compute_precision_recall_f1(pred_edges, gt_edges)
             if best is None or scores[2] > best[2]:
                 best = scores
@@ -1556,7 +1588,7 @@ class EnvNLQ(object):
             for data in self.batcher.yield_next_batch_test():
                 if data == None:
                     return
-                question_tokens, question_embeddings, start_entities, end_entities, paths, path_keys, hops, ques_ids, family_ids, family_sizes = data
+                question_tokens, question_embeddings, start_entities, end_entities, paths, path_keys, hops, ques_ids, family_ids, family_sizes, directions = data
                 yield EpisodeNLQ(
                     self.grapher, 
                     question_tokens,
@@ -1575,7 +1607,8 @@ class EnvNLQ(object):
                     path_hops=hops,
                     question_family_ids=family_ids,
                     question_family_sizes=family_sizes,
-                    ques_ids=ques_ids
+                    ques_ids=ques_ids,
+                    path_directions=directions
                 )
 
     def change_mode(self, mode: str) -> None:

@@ -1421,11 +1421,15 @@ class TrainerNLQ(object):
                     # Check if gold path exists and retrieve it for comparison
                     if self.environment.has_paths():
                         gt_path = episode.get_path(b)  # Get the gold path for this question
-                        gt_entities = self.environment.batcher.translate_entities([step[0] for step in gt_path] + [gt_path[-1][2]])
+                        directions = episode.get_path_directions(b, len(gt_path))
+                        gt_entities = self.environment.batcher.translate_entities(
+                            [gt_path[0][0] if directions[0] == "->" else gt_path[0][2]]
+                            + [t if d == "->" else h for (h, _, t), d in zip(gt_path, directions)]
+                        )
                         gt_relations = self.environment.batcher.translate_relations([step[1] for step in gt_path])
                         gt_path = f"{gt_entities[0]}"
-                        for ent, rel in zip(gt_entities[1:], gt_relations):
-                            gt_path += f" --[{rel}]--> {ent}"
+                        for ent, rel, direction in zip(gt_entities[1:], gt_relations, directions):
+                            gt_path += f" --[{rel}]--> {ent}" if direction == "->" else f" <--[{rel}]-- {ent}"
                     elif self.environment.has_path_keys():
                         gt_path = episode.get_path_key(b)  # Get the gold path for this question
                         gt_relations = self.environment.batcher.translate_relations(gt_path)

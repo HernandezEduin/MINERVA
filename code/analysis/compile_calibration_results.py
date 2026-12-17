@@ -24,6 +24,7 @@ The script extracts:
     Ans. Rate
     RED
     PED
+    RTED
     F1_Rel
     F1_SG
 
@@ -64,6 +65,7 @@ SEED_ORDER = [0, 42, 100]
 METRIC_KEYS = {
     "RED": "average_RED",
     "PED": "average_PED",
+    "RTED": "average_RTED",
     "F1_Rel": "average_F1_Rel",
     "F1_SG": "average_F1_SG",
 }
@@ -76,6 +78,7 @@ DISPLAY_ORDER = [
     ("PQ", "Single"),
     ("PQL", "Single"),
     ("WC2014", "Single"),
+    ("CWQ-Composition", "Multi"),
 ]
 
 GRAPH_SCOPE_ORDER = {
@@ -171,6 +174,9 @@ def infer_dataset(path: Path, summary: Dict[str, Any]) -> str:
         if "pq" in value:
             return "PQ"
 
+        if "cwq" in value:
+            return "CWQ-Composition"
+
         if "wc2014" in value:
             return "WC2014"
 
@@ -191,6 +197,9 @@ def infer_dataset(path: Path, summary: Dict[str, Any]) -> str:
 
     if "pq" in path_text:
         return "PQ"
+
+    if "cwq" in path_text:
+        return "CWQ-Composition"
 
     if "wc2014" in path_text:
         return "WC2014"
@@ -221,7 +230,7 @@ def infer_answer_type(
     if dataset == "WC2014":
         return "Single"
 
-    if dataset == "MetaQA":
+    if dataset in {"MetaQA", "CWQ-Composition"}:
         return "Multi"
 
     # -------------------------------------------------------------
@@ -408,6 +417,7 @@ def family_macro_available(summary: Dict[str, Any]) -> bool:
             "answer_success_rate",
             "average_RED",
             "average_PED",
+            "average_RTED",
             "average_F1_Rel",
             "average_F1_SG",
         )
@@ -705,6 +715,7 @@ def print_raw_group(
         f"{'Ans.Rate':>12}  "
         f"{'RED':>12}  "
         f"{'PED':>12}  "
+        f"{'RTED':>12}  "
         f"{'F1_Rel':>12}  "
         f"{'F1_SG':>12}"
     )
@@ -720,6 +731,7 @@ def print_raw_group(
             f"{format_number(x['AnswerRate']):>12}  "
             f"{format_number(x['RED']):>12}  "
             f"{format_number(x['PED']):>12}  "
+            f"{format_number(x.get('RTED')):>12}  "
             f"{format_number(x['F1_Rel']):>12}  "
             f"{format_number(x['F1_SG']):>12}"
         )

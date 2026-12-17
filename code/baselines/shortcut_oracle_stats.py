@@ -29,7 +29,7 @@ from code.baselines.baseline_path_fidelity import (
 )
 
 
-METRIC_NAMES = ["PED", "RED", "F1_SG", "F1_Rel"]
+METRIC_NAMES = ["PED", "RTED", "RED", "F1_SG", "F1_Rel"]
 
 
 def parse_args() -> argparse.Namespace:
@@ -50,6 +50,10 @@ def parse_args() -> argparse.Namespace:
                         help="If set, only search paths up to the configured hop budget.")
     parser.add_argument("--max-num-actions", type=int, default=200,
                         help="Maximum action slots per entity, matching MINERVA grapher truncation.")
+    parser.add_argument("--action-order", choices=["file", "lex"], default="file",
+                        help="Order outgoing actions before truncation, matching MINERVA.")
+    parser.add_argument("--deduplicate-actions", action="store_true",
+                        help="Deduplicate outgoing actions before truncation.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-samples", type=int, default=None,
                         help="Evaluate only the first N examples from each selected split.")
@@ -107,6 +111,7 @@ def evaluate_split(name: str, df: Any, metadata: Dict[str, Any], grapher, args: 
         reached = path is not None and ((path[-1][2] if path else start) in answers)
         metrics = compute_path_fidelity(episode, path or [], local_idx, args.path_segment_policy) if path is not None else {
             "PED": None,
+            "RTED": None,
             "RED": None,
             "F1_SG": None,
             "F1_Rel": None,
@@ -175,12 +180,14 @@ def print_summary(summary: Dict[str, Any], output_path: str) -> None:
     print("-" * 88)
     print("Instance-micro path fidelity:")
     print(f"  Average PED:    {format_metric(summary.get('average_PED_instance_micro'))}")
+    print(f"  Average RTED:   {format_metric(summary.get('average_RTED_instance_micro'))}")
     print(f"  Average RED:    {format_metric(summary.get('average_RED_instance_micro'))}")
     print(f"  Average F1_SG:  {format_metric(summary.get('average_F1_SG_instance_micro'))}")
     print(f"  Average F1_Rel: {format_metric(summary.get('average_F1_Rel_instance_micro'))}")
     print("Family-macro path fidelity:")
     print(f"  Families:       {summary.get('num_evaluated_families') if summary.get('num_evaluated_families') is not None else 'n/a'}")
     print(f"  Average PED:    {format_metric(summary.get('average_PED_family_macro'))}")
+    print(f"  Average RTED:   {format_metric(summary.get('average_RTED_family_macro'))}")
     print(f"  Average RED:    {format_metric(summary.get('average_RED_family_macro'))}")
     print(f"  Average F1_SG:  {format_metric(summary.get('average_F1_SG_family_macro'))}")
     print(f"  Average F1_Rel: {format_metric(summary.get('average_F1_Rel_family_macro'))}")
@@ -216,6 +223,8 @@ def main() -> None:
         use_directed_graph=not args.include_inverse_relations,
         use_stop_signal=args.use_stop_signal,
         use_restart_signal=args.use_restart_signal,
+        action_order=args.action_order,
+        deduplicate_actions=args.deduplicate_actions,
     )
 
     per_question: List[Dict[str, Any]] = []
@@ -258,6 +267,9 @@ def main() -> None:
         "graph": "full_graph.txt" if args.use_full_graph else "graph.txt",
         "reference_scope": args.reference_scope,
         "use_directed_graph": not args.include_inverse_relations,
+        "action_order": args.action_order,
+        "deduplicate_actions": args.deduplicate_actions,
+        "max_num_actions": args.max_num_actions,
         "self_loops_ignored_by_search": True,
         "tie_breaking": "BFS with outgoing actions sorted by (relation_id, target_entity_id)",
         "metric_availability_notes": metric_availability_notes(metadata, args.reference_scope),

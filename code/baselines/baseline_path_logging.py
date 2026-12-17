@@ -27,12 +27,16 @@ def _path_text(
     id2rel: Mapping[int, str],
     ent2name: Mapping[str, str],
     rel2name: Mapping[str, str],
+    directions: Optional[Sequence[str]] = None,
 ) -> str:
     if edges is None:
         return "n/a"
     text = _entity_name(start, id2ent, ent2name)
-    for _, relation, target in edges:
-        text += f" --[{_relation_name(relation, id2rel, rel2name)}]--> {_entity_name(target, id2ent, ent2name)}"
+    for i, (head, relation, tail) in enumerate(edges):
+        backward = directions is not None and directions[i] == "<-"
+        label = _relation_name(relation, id2rel, rel2name)
+        target = _entity_name(head if backward else tail, id2ent, ent2name)
+        text += f" <--[{label}]-- {target}" if backward else f" --[{label}]--> {target}"
     return text
 
 
@@ -79,7 +83,8 @@ def format_path_report(
 
     reference_path = episode.get_path(question_index) if episode.paths_exists else None
     if reference_path is not None:
-        gold_path = _path_text(start, reference_path, id2ent, id2rel, ent2name, rel2name)
+        directions = episode.get_path_directions(question_index, len(reference_path))
+        gold_path = _path_text(start, reference_path, id2ent, id2rel, ent2name, rel2name, directions)
     else:
         reference_key = episode.get_path_key(question_index) if episode.path_key_exists else None
         gold_path = " --> ".join(f"[{_relation_name(r, id2rel, rel2name)}]" for r in reference_key) if reference_key else None
@@ -104,6 +109,8 @@ def format_path_report(
             f"Path F1 Score(↑): {_metric_text(metrics.get('F1_SG'))}",
             f"Edit Distance(↓): {_metric_text(metrics.get('PED'))}",
         ])
+    if metrics.get("RTED") is not None:
+        lines.append(f"R-T Edit Dist(↓): {_metric_text(metrics.get('RTED'))}")
     if metrics.get("F1_Rel") is not None or metrics.get("RED") is not None:
         lines.extend([
             f"Rel F1 Score(↑):  {_metric_text(metrics.get('F1_Rel'))}",

@@ -23,6 +23,9 @@ class _Episode:
     def get_path_key(self, idx):
         return [7]
 
+    def get_path_directions(self, idx, hops):
+        return ["->"] * hops
+
 
 class PathReportTests(unittest.TestCase):
     def setUp(self):
@@ -57,6 +60,21 @@ class PathReportTests(unittest.TestCase):
         self.assertIn("Walk Selected:    1 of 20 (sample order; not ranked)", report)
         self.assertIn("Solved (Hit@1):   True", report)
         self.assertEqual(report, format_path_report(**kwargs))
+
+    def test_backward_gold_traversal_and_rted(self):
+        class BackwardEpisode(_Episode):
+            def get_path(self, idx):
+                return [(2, 7, 1)]
+
+            def get_path_directions(self, idx, hops):
+                return ["<-"]
+
+        kwargs = dict(self.kwargs)
+        kwargs.update(episode=BackwardEpisode(), raw_path=[(1, 7, 2)], cleaned_path=[(1, 7, 2)],
+                      metrics={**kwargs["metrics"], "RTED": 0.0})
+        report = format_path_report(**kwargs)
+        self.assertIn("Gold Path:        Person A <--[parent]-- Person B", report)
+        self.assertIn("R-T Edit Dist(↓): 0.0000", report)
 
     def test_unreachable_oracle_path_is_distinct_from_zero_hops(self):
         kwargs = dict(self.kwargs)

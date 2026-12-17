@@ -174,6 +174,10 @@ Lower is better; RED = 0 means exact relation-sequence agreement.
 
 The evaluator reports overall and per-hop averages.
 
+### Relation-Tail Edit Distance (RTED)
+
+RTED is the raw Levenshtein distance between ordered pairs of (canonical relation, traversal destination), minimized over the valid reference paths. The prediction retains its actual next entity even when an inverse relation is mapped to its canonical ID. For an annotated native triple <code>(h, r, t)</code>, the pair is <code>(r, t)</code> for forward traversal and <code>(r, h)</code> for backward traversal, according to <code>Direction</code> (forward by default). PED, RED and F1 continue to use canonical KG edges or relations. RTED also works for graph-reconstructed reference paths, whose traversals already record actual destination entities.
+
 ## 9. Node-set overlap
 
 When full entity-level reference paths are available, the evaluator also compares:
@@ -282,13 +286,13 @@ The provided experiment wrappers use:
 
 For one question, the answer statistic is the fraction of sampled walks whose terminal entity is in the valid answer set. Averaging this quantity over evaluation questions gives the Monte Carlo random-walk answer reachability reported in the paper as **RW-Ans_MC**. The JSON summary uses the key <code>RW_Ans</code>.
 
-Crucially, the same sampled random-walk trajectories are also passed through the repository's path-fidelity evaluator. Their PED, RED, F1_SG, and F1_REL therefore provide an **unguided-navigation calibration** for the learned agents rather than an analytical proxy based only on graph degree or density.
+Crucially, the same sampled random-walk trajectories are also passed through the repository's path-fidelity evaluator. Their PED, RTED, RED, F1_SG, and F1_REL therefore provide an **unguided-navigation calibration** for the learned agents rather than an analytical proxy based only on graph degree or density.
 
 ### Shortest Path Oracle
 
 <code>code/baselines/shortcut_oracle_stats.py</code> implements the paper's **Shortest Path Oracle**. The oracle is given the valid answer entity set and performs breadth-first search on the evaluator graph to find a shortest path from the topic entity to any valid answer.
 
-It is deliberately **question-agnostic**: the natural-language question is never used to choose the path. Its resulting trajectory is scored with the same PED, RED, F1_SG, and F1_REL implementations as a learned agent trajectory.
+It is deliberately **question-agnostic**: the natural-language question is never used to choose the path. Its resulting trajectory is scored with the same PED, RTED, RED, F1_SG, and F1_REL implementations as a learned agent trajectory.
 
 This reference answers a different calibration question from the random walk:
 
@@ -324,6 +328,7 @@ Answer(s) Endpoint Coverage Metrics
 SubGraph Overlap Metrics (SG)        # when path references are available
 Node-Set Overlap Metrics             # when full paths are available
 Path Edit Distance Metrics (PED)     # when path references are available
+Relation-Tail Edit Distance Metrics (RTED) # when path references are available
 Relation-Set Overlap Metrics (REL)   # when paths or Path-Key are available
 Relation Edit Distance Metrics (RED) # when paths or Path-Key are available
 ~~~
@@ -339,6 +344,7 @@ When <code>print_paths: True</code>, per-question trajectory logs include the qu
 | Answer-set F1 | Endpoint set across all rollouts | No | Yes | Higher |
 | F1_SG | Top-rollout edge set vs reference | No | Yes | Higher |
 | PED | Top-rollout edge sequence vs reference | Yes | Yes | Lower |
+| RTED | Top-rollout relation/destination sequence vs reference | Yes | Yes | Lower |
 | F1_REL | Top-rollout relation set vs reference | No | No | Higher |
 | RED | Top-rollout relation sequence vs reference | Yes | No | Lower |
 | Node F1 | Top-rollout node set vs reference | No | Yes | Higher |

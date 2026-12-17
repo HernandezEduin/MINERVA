@@ -80,6 +80,8 @@ Supported optional columns include:
 | <code>Paths</code> | Python-list representation of an entity-level evidence path |
 | <code>Paths-Label</code> | Human-readable path description |
 | <code>Path-Key</code> | Gold relation chain, represented as relation names separated by <code>-&gt;</code> |
+| <code>Rel-Key</code> | Ordered list of native relation IDs (CWQ-Composition, MQuAKE-ST); normalized to the internal <code>Path-Key</code> |
+| <code>Direction</code> | Ordered list of <code>"-&gt;"</code> / <code>"&lt;-"</code> traversal directions; defaults to forward per hop when missing |
 | <code>SplitLabel</code> | Explicit train/dev/test split assignment |
 
 The released navigation datasets already provide their expected schema. For custom data, use the same column names because the current preprocessing code maps them directly.
@@ -98,6 +100,8 @@ representation:
 | --- | --- | --- |
 | <code>Multi-Paths</code> | <code>Paths</code> containing a list of entity-level reference paths | Best-reference PED, F1<sub>SG</sub>, and node-set overlap |
 | <code>Multi-Paths-Key</code> | <code>Path-Key</code> containing a list of relation chains | Best-reference RED and F1<sub>REL</sub> |
+| <code>Rel-Key</code> | <code>Path-Key</code> containing the mapped relation chain | RED, F1<sub>REL</sub>, and relation-chain reconstruction |
+| <code>Direction</code> | Preserved as a per-question list shared by its paths | Traversal-destination RTED and directional reconstruction |
 | <code>Question-Family-ID</code> | Preserved | Family-aware downstream analysis |
 | <code>Question-Family-Size</code> | Preserved | Family-size metadata and analysis |
 | <code>Graph-Answer-Entity</code> | Mapped to entity IDs and preserved | Auxiliary graph-expanded answer set |
@@ -109,6 +113,8 @@ Datasets using the legacy schema continue to provide <code>Paths</code> and
 is preserved, so the same preprocessing and evaluation pipeline remains
 compatible with KINSHIP, MQuAKE-ST, MetaQA, and other datasets following that
 format.
+
+For CWQ-Composition, <code>Multi-Paths</code> uses four list levels (group, path, hop, triple components). The canonical native triples remain unchanged. <code>Direction</code> determines which entity is reached at each hop, while <code>Rel-Key</code> is an ordered native relation chain; the latter takes precedence over legacy <code>Path-Key</code> (existing <code>Multi-Paths-Key</code> retains priority). A missing direction annotation is interpreted as all forward; a supplied sequence must match the path length. Older caches that predate these columns are rebuilt when the raw CSV contains them; use <code>--force_data_prepro</code> if the raw CSV has changed since caching.
 
 Regardless of the reference-path schema, the default answer reward and standard
 Hits@K evaluation use the released <code>Answer-Entity</code> field.

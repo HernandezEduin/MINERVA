@@ -60,6 +60,8 @@ def build_grapher(
     use_directed_graph: bool,
     use_stop_signal: bool = False,
     use_restart_signal: bool = False,
+    action_order: str = "file",
+    deduplicate_actions: bool = False,
 ) -> RelationEntityGrapher:
     graph_file = "full_graph.txt" if use_full_graph else "graph.txt"
     return RelationEntityGrapher(
@@ -70,6 +72,8 @@ def build_grapher(
         use_stop_signal=use_stop_signal,
         use_restart_signal=use_restart_signal,
         use_directed_graph=use_directed_graph,
+        action_order=action_order,
+        deduplicate_actions=deduplicate_actions,
     )
 
 
@@ -351,6 +355,8 @@ def make_episode(
         if path_keys_column is not None and path_keys_column in df.columns
         else None
     )
+    direction_column = metadata.get("direction_column")
+    directions = df[direction_column].tolist() if direction_column is not None and direction_column in df.columns else None
     hops_column = metadata.get("hops_column")
     hops = df[hops_column].tolist() if hops_column is not None and hops_column in df.columns else None
     dummy_questions = [[] for _ in range(len(df))]
@@ -371,6 +377,7 @@ def make_episode(
         paths=paths,
         path_keys=path_keys,
         path_hops=hops,
+        path_directions=directions,
     )
 
 
@@ -397,15 +404,18 @@ def compute_path_fidelity(
     path_segment_policy: str = "final_segment_truncate",
 ) -> MetricDict:
     cleaned, relations = cleaned_path_and_relations(episode, pred_path, path_segment_policy)
-    metrics: MetricDict = {"PED": None, "RED": None, "F1_SG": None, "F1_Rel": None}
+    metrics: MetricDict = {"PED": None, "RTED": None, "RED": None, "F1_SG": None, "F1_Rel": None}
 
     if episode.paths_exists:
         metrics["PED"] = float(episode.get_path_edit_distance(cleaned, idx))
+        metrics["RTED"] = float(episode.get_path_edit_distance(cleaned, idx, include_head=False))
         metrics["F1_SG"] = float(episode.get_subgraph_overlap(cleaned, idx)[2])
     elif episode.multi_answers and episode.path_key_exists and episode.mode == "test":
         ped = episode.get_reconstructed_path_edit_distance(cleaned, idx)
         overlap = episode.get_reconstructed_subgraph_overlap(cleaned, idx)
         metrics["PED"] = float(ped) if ped is not None else None
+        rted = episode.get_reconstructed_path_edit_distance(cleaned, idx, include_head=False)
+        metrics["RTED"] = float(rted) if rted is not None else None
         metrics["F1_SG"] = float(overlap[2]) if overlap is not None else None
 
     if episode.paths_exists or episode.path_key_exists:
@@ -576,6 +586,7 @@ def metric_availability_notes(
             "unavailable: no entity-level reference paths and no multi-answer "
             "Path-Key reconstruction"
         )
+        notes["RTED"] = notes["PED"]
         notes["F1_SG"] = (
             "unavailable: no entity-level reference paths and no multi-answer "
             "Path-Key reconstruction"

@@ -335,7 +335,7 @@ bash scripts/run_eval.sh configs/kinship/evaluate.yaml 0
 
 The repository includes the non-learned structural calibration references used in [*Theseus in the Graph*](https://arxiv.org/abs/2609.14528), including the definitions discussed in Appendix A.4. These references operate on the **actual evaluator navigation graph and action space** rather than serving as learned KGQA systems.
 
-- **RW-Ans_MC / unbiased random walk:** samples uniform random navigation trajectories. The supplied scripts use **100 walks per question** and, by default, the three seeds **0, 42, and 100**. The terminal answer-hit rate is the Monte Carlo <code>RW-Ans_MC</code> calibration; the same sampled trajectories are also evaluated with PED, RED, F1_SG, and F1_REL when the required references are available.
+- **RW-Ans_MC / unbiased random walk:** samples uniform random navigation trajectories. The supplied scripts use **100 walks per question** and, by default, the three seeds **0, 42, and 100**. The terminal answer-hit rate is the Monte Carlo <code>RW-Ans_MC</code> calibration; the same sampled trajectories are also evaluated with PED, RTED, RED, F1_SG, and F1_REL when the required references are available.
 - **Shortest Path Oracle:** is given the valid answer set and finds a shortest graph path from the topic entity to a valid answer, but it does **not** use the natural-language question. Its trajectory is evaluated with the same path-fidelity metrics. It is a structural reference, not a path-fidelity upper or lower bound.
 
 Dataset wrappers are provided under <code>scripts/baselines/</code>:
@@ -346,6 +346,7 @@ Dataset wrappers are provided under <code>scripts/baselines/</code>:
 | MQuAKE-ST single-answer | <code>bash scripts/baselines/run_mquake_st_sa.sh</code> | RW-Ans_MC + Shortest Path Oracle |
 | MQuAKE-ST multi-answer | <code>bash scripts/baselines/run_mquake_st_ma.sh</code> | RW-Ans_MC + Shortest Path Oracle |
 | MetaQA | <code>bash scripts/baselines/run_metaqa.sh</code> | RW-Ans_MC |
+| CWQ-Composition | <code>bash scripts/baselines/run_cwq_composition.sh</code> | RW-Ans_MC + Shortest Path Oracle |
 
 With no seed arguments, the wrappers run <code>0 42 100</code>. To run only selected seeds, pass them explicitly:
 
@@ -353,6 +354,8 @@ With no seed arguments, the wrappers run <code>0 42 100</code>. To run only sele
 bash scripts/baselines/run_kinship.sh 42
 bash scripts/baselines/run_mquake_st_sa.sh 0 100
 ~~~
+
+The CWQ-Composition wrapper matches the evaluation configuration: inverse actions, full graph, five-step random walks, 200 action slots, lexical action ordering, and deduplication before truncation. Both references report RTED in per-question and aggregate results; the compiler recognizes CWQ-Composition and displays RTED (legacy results without it show n/a).
 
 Machine-readable results are written below <code>output/&lt;dataset&gt;/baselines/</code>. In the random-walk JSON output, the paper's <code>RW-Ans_MC</code> quantity is stored under the summary key <code>RW_Ans</code>.
 
