@@ -32,10 +32,11 @@ import logging
 
 import numpy as np
 
+from code.data import grapher
 from code.data.embedding_server import EmbeddingServer
 from code.data.feed_data import QuestionBatcher
 from code.data.grapher import RelationEntityGrapher
-from code.model.metrics import edit_distance, compute_precision_recall_f1
+from code.model.metrics import edit_distance, compute_precision_recall_f1, NAVIGATION_BEHAVIOR_METRICS
 
 from typing import Any, Dict, Generator, List, Optional, Set, Union, Tuple, Literal, Sequence
 
@@ -1256,6 +1257,48 @@ class EpisodeNLQ(object):
         return best if best is not None else (0.0, 0.0, 0.0)
 
     # 7-d) High-level analysis
+    def get_navigation_behavior(
+        self, pred_path: List[List[int]], idx: int,
+    ) -> Dict[str, Optional[float]]:
+        """Score the raw executed trajectory, including visits before a RESTART.
+
+        A terminal NO_OP (or STOP) counts as stopping; intermediate NO_OP actions
+        do not. One-hop reachability uses real KG edges before action truncation,
+        respecting the active graph and directionality.
+        """
+        start_entity = self.start_entities[idx * self.num_rollouts]
+        answers = (self.end_entities[idx] if self.multi_answers
+                   else {self.end_entities[idx * self.num_rollouts]})
+        answers.difference_update(self.invalid_ent_tokens)
+        visited = {start_entity}
+        final_entity = start_entity
+        for h, r, tail in pred_path:
+            if h != final_entity or r in self.invalid_rel_tokens:
+                return dict.fromkeys(NAVIGATION_BEHAVIOR_METRICS)
+            visited.add(tail)
+            final_entity = tail
+        if not answers or visited.intersection(self.invalid_ent_tokens):
+            return dict.fromkeys(NAVIGATION_BEHAVIOR_METRICS)
+
+        within = bool(answers.intersection(visited))
+        wrong = final_entity not in answers
+        one_hop = False
+        if wrong and not within:
+            neighbors = self.grapher.get_relation_chain_adjacency().get(final_entity, {})
+            one_hop = any(
+                answers.intersection(targets)
+                for relation, targets in neighbors.items()
+                if relation not in self.special_tokens and relation not in self.invalid_rel_tokens
+            )
+        stopped = bool(pred_path and pred_path[-1][1] in {self.grapher.rSTOP, self.grapher.rNO_OP})
+        return {
+            "answer_within_path": float(within),
+            "answer_passed": float(within and wrong),
+            "answer_one_hop_away": float(one_hop),
+            "remaining_gap": float(wrong and not within and not one_hop),
+            "premature_stop": float(stopped and one_hop),
+        }
+
     def get_reasoning_diagnostic(self, pred_path: List[List[int]]) -> Tuple[float, float, float, float, float, float, float]:
         """
         Compute diagnostic metrics for a predicted reasoning path.

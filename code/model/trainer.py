@@ -46,7 +46,7 @@ from code.data.embedding_server import EmbeddingServer
 from code.model.baseline import ReactiveBaseline
 from code.model.agent import AgentNLQ
 from code.model.environment import EnvNLQ
-from code.model.metrics import EvaluationMetrics
+from code.model.metrics import EvaluationMetrics, NAVIGATION_BEHAVIOR_METRICS
 from code.model.metrics import _as_float, entropy_from_log_probs
 from code.data.setup import set_seeds
 from code.options import read_options
@@ -897,6 +897,8 @@ class TrainerNLQ(object):
         all_final_backtrack_rate = 0
         all_final_unique_edges = 0
         all_final_redundancy = 0
+        navigation_sums = defaultdict(lambda: defaultdict(float))
+        navigation_weights = defaultdict(float)
 
         all_hop_accuracy = defaultdict(float)  # Accuracy at each hop across all episodes, stored as {hop_index: (correct_count, total_count)}
         all_hop_mrr = defaultdict(float)       # MRR at each hop across all episodes, stored as {hop_index: (mrr_sum, total_count)}
@@ -964,6 +966,7 @@ class TrainerNLQ(object):
             and not self.environment.has_paths()
         )
         path_metrics_enabled = self.environment.has_paths() or reconstruct_reference_path
+        navigation_behavior_enabled = mode == 'test'
 
         if path_metrics_enabled:
             all_final_path_recall = 0
@@ -1303,6 +1306,14 @@ class TrainerNLQ(object):
                 # merge entities and path into a single path
                 merged_path_raw = [[h, r, t] for h, r, t in zip(entities_path_raw[:-1], relations_path_raw, entities_path_raw[1:])]
 
+                if navigation_behavior_enabled:
+                    navigation = episode.get_navigation_behavior(merged_path_raw, b)
+                    if navigation["answer_within_path"] is not None:
+                        for group in ("overall", gt_hop):
+                            navigation_weights[group] += sample_weight
+                            for metric, value in navigation.items():
+                                navigation_sums[group][metric] += sample_weight * value
+
                 merged_path = episode.clean_pred_path_for_eval(
                     merged_path_raw, 
                     policy=self.path_segment_policy # Evaluate only final attempt and stop at STOP
@@ -1464,6 +1475,8 @@ class TrainerNLQ(object):
                     paths[question_txt].append(f"Path (Raw):       {question_path_raw}\n")
 
                     # Print Metrics
+                    for metric, value in (navigation.items() if navigation_behavior_enabled else ()):
+                        paths[question_txt].append(f"{metric}: {value if value is not None else 'N/A'}\n")
                     if self.environment.has_paths() or reconstruct_reference_path: 
                         paths[question_txt].append(f"Path F1 Score(↑): {path_f1:.4f}\n")
                         paths[question_txt].append(f"Edit Distance(↓): {ed_dist:.4f}\n")
@@ -1501,6 +1514,17 @@ class TrainerNLQ(object):
         evaluation_denominator = evaluation_weight_sum
         if evaluation_denominator <= 0:
             raise ValueError("Evaluation aggregation produced a non-positive total weight.")
+
+        # Use the same question weights as answer metrics, excluding unavailable trajectories.
+        def navigation_summary(group):
+            weight = navigation_weights[group]
+            return {
+                metric: navigation_sums[group][metric] / weight if weight else None
+                for metric in NAVIGATION_BEHAVIOR_METRICS
+            }
+
+        navigation_behavior = navigation_summary("overall") if navigation_behavior_enabled else {}
+        navigation_behavior_by_hop = {hop: navigation_summary(hop) for hop in sorted(all_hop_count)} if navigation_behavior_enabled else {}
 
         # Update total rewards using the selected question-level aggregation.
         all_final_reward_1 /= evaluation_denominator
@@ -1656,6 +1680,17 @@ class TrainerNLQ(object):
                 score_file.write(f"\t\tHits@1: {all_hop_accuracy[i0]:7.4f}\n")
                 score_file.write(f"\t\tMRR: {all_hop_mrr[i0]:7.4f}\n")
 
+            if navigation_behavior_enabled:
+                score_file.write("Navigation Behavior Metrics (Top-Rollout)\n")
+                for metric, value in navigation_behavior.items():
+                    formatted = f"{value:7.4f}" if value is not None else "N/A"
+                    score_file.write(f"\t{metric}: {formatted}\n")
+                for hop, summary in navigation_behavior_by_hop.items():
+                    score_file.write(f"\t{hop}-Hop\n")
+                    for metric, value in summary.items():
+                        formatted = f"{value:7.4f}" if value is not None else "N/A"
+                        score_file.write(f"\t\t{metric}: {formatted}\n")
+
             score_file.write(f"Valid Action Count at Each Step\n")
             score_file.write(f"\tOverall Average: {all_valid_action_count.mean():7.4f}\n")
             for i, count in enumerate(all_valid_action_count):
@@ -1789,6 +1824,17 @@ class TrainerNLQ(object):
             logger.info(f"\t\tHits@1: {all_hop_accuracy[i0]:7.4f}")
             logger.info(f"\t\tMRR: {all_hop_mrr[i0]:7.4f}")
         
+        if navigation_behavior_enabled:
+            logger.info("Navigation Behavior Metrics (Top-Rollout):")
+            for metric, value in navigation_behavior.items():
+                formatted = f"{value:7.4f}" if value is not None else "N/A"
+                logger.info(f"\t{metric}: {formatted}")
+            for hop, summary in navigation_behavior_by_hop.items():
+                logger.info(f"\t{hop}-Hop")
+                for metric, value in summary.items():
+                    formatted = f"{value:7.4f}" if value is not None else "N/A"
+                    logger.info(f"\t\t{metric}: {formatted}")
+
         logger.info("Average Valid Action Count at Each Step:")
         logger.info(f"\tOverall Average: {all_valid_action_count.mean():7.4f}")
         for i, count in enumerate(all_valid_action_count):
@@ -1965,6 +2011,8 @@ class TrainerNLQ(object):
                     path_entropy=all_final_path_entropy.sum(),
                     hop_accuracy=all_hop_accuracy,
                     hop_mrr=all_hop_mrr,
+                    navigation_behavior=navigation_behavior,
+                    navigation_behavior_by_hop=navigation_behavior_by_hop,
                     rel_edit_distance=overall_rel_edit_distance,
                     rel_edit_distance_by_hop=all_rel_edit_distance,
                 )
@@ -2023,7 +2071,9 @@ class TrainerNLQ(object):
             question_entropy=all_final_question_entropy,
             path_entropy=all_final_path_entropy,
             hop_accuracy=all_hop_accuracy,
-            hop_mrr=all_hop_mrr
+            hop_mrr=all_hop_mrr,
+            navigation_behavior=navigation_behavior,
+            navigation_behavior_by_hop=navigation_behavior_by_hop,
         )
 
 
@@ -2286,6 +2336,12 @@ class TrainerNLQ(object):
         if vals.get("rel_edit_distance_by_hop") is not None:
             for i0 in vals.get("rel_edit_distance_by_hop", {}):
                 optional[f"{mode}/evidence/edit_distance/relation/{i0}hop"] = _as_float(vals["rel_edit_distance_by_hop"][i0])
+
+        for metric, value in vals.get("navigation_behavior", {}).items():
+            optional[f"{mode}/navigation_behavior/{metric}"] = _as_float(value)
+        for hop, summary in vals.get("navigation_behavior_by_hop", {}).items():
+            for metric, value in summary.items():
+                optional[f"{mode}/navigation_behavior/{hop}hop/{metric}"] = _as_float(value)
 
         wandb.log({**base, **_drop_none(optional)})
 

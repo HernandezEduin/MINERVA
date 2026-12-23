@@ -173,7 +173,7 @@ class RelationEntityGrapher:
         self.create_graph()
         logging.info("Knowledge graph constructed successfully")
 
-    def _load_store(self) -> None:
+    def _load_store(self, *, order_actions: bool = True) -> None:
         """
         Load the untruncated graph triples into the temporary ``self.store``.
 
@@ -199,8 +199,9 @@ class RelationEntityGrapher:
         if self.action_order not in ('file', 'lex', 'random'):
             raise ValueError(f"Unsupported action order: {self.action_order}")
 
-        # Fast path: preserve the original triple-file order without deduplication.
-        if self.action_order == 'file' and not self.deduplicate_actions:
+        # Analysis only needs graph membership, not the agent's action order.
+        # In particular, rebuilding the analysis index must not consume RNG state.
+        if not order_actions or (self.action_order == 'file' and not self.deduplicate_actions):
             self.store = store
             return
 
@@ -300,8 +301,8 @@ class RelationEntityGrapher:
         """
         Lazily build and cache an untruncated relation-indexed adjacency.
 
-        This representation is intended for semantic relation-chain traversal during
-        test-time path-fidelity evaluation. It is deliberately *not* created during
+        This representation supports semantic relation-chain traversal and
+        navigation behavior evaluation. It is deliberately *not* created during
         grapher initialization, training, dev evaluation, or ordinary test navigation.
         The first caller triggers construction; subsequent callers reuse the cache.
 
@@ -316,7 +317,7 @@ class RelationEntityGrapher:
         # representation is actually requested. Do not retain the store afterward.
         created_store = self.store is None
         if created_store:
-            self._load_store()
+            self._load_store(order_actions=False)
         assert self.store is not None
 
         adjacency_sets: Dict[int, Dict[int, Set[int]]] = {}

@@ -21,7 +21,14 @@ EvaluationMetrics = namedtuple('EvaluationMetrics', [
     'mrr', 'max_hits_at_1', 'max_mrr',
     'valid_action_count', 'question_entropy', 'path_entropy',
     'hop_accuracy', 'hop_mrr',
-])
+    'navigation_behavior', 'navigation_behavior_by_hop',
+], defaults=(None, None))
+
+NAVIGATION_BEHAVIOR_METRICS = (
+    "answer_within_path", "answer_passed", "answer_one_hop_away",
+    "remaining_gap", "premature_stop",
+)
+
 
 def _as_float(x):
     return None if x is None else float(x)

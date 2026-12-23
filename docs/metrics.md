@@ -233,6 +233,36 @@ Diagnostics are computed on the raw highest-scoring rollout before trajectory cl
 
 These metrics describe policy behavior; they are not used as trajectory-fidelity rewards.
 
+### Answer-relative navigation behavior
+
+The following metrics evaluate the raw top-scoring trajectory, including the
+topic entity and visits before any RESTART:
+
+| Metric | Definition |
+| --- | --- |
+| `answer_within_path` | Any gold answer was visited, including the terminal entity. |
+| `answer_passed` | A gold answer was visited, but the terminal entity is incorrect. |
+| `answer_one_hop_away` | No gold answer was visited; a gold answer is one legal KG hop from the terminal entity. |
+| `remaining_gap` | No gold answer was visited and none is one legal KG hop from the terminal entity. |
+| `premature_stop` | One-hop-away outcome with an explicit STOP or terminal NO_OP (including trailing NO_OPs). |
+
+One-hop reachability uses the active, untruncated graph and respects
+`use_directed_graph`; STOP, NO_OP, RESTART and invalid actions are not KG hops.
+An intermediate NO_OP followed by navigation, or horizon exhaustion after a
+graph action, does not count as stopping.
+
+For valid trajectories, terminal-answer correctness, `answer_passed`,
+`answer_one_hop_away`, and `remaining_gap` partition the outcomes.
+`answer_within_path` is terminal-answer correctness plus `answer_passed`.
+With max pooling, top-rollout terminal-answer correctness equals Hits@1.
+
+These binary diagnostics are averaged overall and per annotated hop using
+`evaluation_aggregation` (instance-micro or family-macro weights).
+Trajectories with invalid entity/relation tokens or no valid gold answers
+are excluded; an unavailable average is printed as N/A.
+They are available only during test evaluation, without changes to rewards
+or agent action selection.
+
 ## 12. STOP diagnostics
 
 When STOP is enabled, the evaluator reports both rollout-level and top-rollout statistics.
@@ -319,6 +349,7 @@ The evaluator writes a <code>scores.txt</code> containing the available sections
 ~~~text
 Answer Metrics
 Per Hop Answer Metrics
+Navigation Behavior Metrics (Top-Rollout)
 Valid Action Count at Each Step
 Entropy Metrics
 Reasoning Diagnostics (Top-Rollout)
