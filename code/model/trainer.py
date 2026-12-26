@@ -1335,7 +1335,7 @@ class TrainerNLQ(object):
                 all_final_no_op_rate += no_op_rate
                 all_final_restart_rate += restart_rate
 
-                all_pred_hop_count[gt_hop] += len(merged_path)      # Total hops taken in the final path (after cleaning) for this gold hop count
+                all_pred_hop_count[gt_hop] += sample_weight * len(merged_path)      # Total hops taken in the final path (after cleaning) for this gold hop count
 
                 if self.use_stop_signal:
                     sample_hit = answer_hits[indx]
