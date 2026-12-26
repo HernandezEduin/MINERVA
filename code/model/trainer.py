@@ -1475,8 +1475,6 @@ class TrainerNLQ(object):
                     paths[question_txt].append(f"Path (Raw):       {question_path_raw}\n")
 
                     # Print Metrics
-                    for metric, value in (navigation.items() if navigation_behavior_enabled else ()):
-                        paths[question_txt].append(f"{metric}: {value if value is not None else 'N/A'}\n")
                     if self.environment.has_paths() or reconstruct_reference_path: 
                         paths[question_txt].append(f"Path F1 Score(↑): {path_f1:.4f}\n")
                         paths[question_txt].append(f"Edit Distance(↓): {ed_dist:.4f}\n")
